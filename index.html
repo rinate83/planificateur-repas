@@ -214,6 +214,8 @@ h2{font-size:21px;letter-spacing:-.02em;line-height:1.2}
 .tm.ring{background:var(--pri);animation:ring .6s ease-in-out infinite alternate}
 @keyframes ring{from{transform:scale(1)}to{transform:scale(1.03)}}
 
+.fitgoal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 16px 0}.fitgoal div{background:rgba(0,0,0,.05);border-radius:14px;padding:10px 6px;text-align:center}.fitgoal b{display:block;font-size:17px}.fitgoal small{font-size:11px;opacity:.7}
+.fitnote{margin:10px 16px 4px;font-size:13px;opacity:.8;line-height:1.45}
 </style>
 </head>
 <body>
@@ -682,6 +684,10 @@ function vHome() {
   if (tonight) { const r = RECIPES.find(x => x.id === tonight); if (r) h += `<div class="sec"><h3>${d.getHours() < 15 ? 'Ce midi' : 'Ce soir'} au menu</h3><a onclick="go('plan')">Planning</a></div>
       <button class="pickrow" onclick="openRecipe('${r.id}')">${ph(r)}<span><b>${esc(r.name)}</b><small>${r.time} min · ${r.difficulty}</small></span></button>`; }
   h += `<div class="hero" onclick="openRecipe('${hero.id}')">${ph(hero)}<div class="ov"><small>✨ L’idée du jour</small><h2>${esc(hero.name)}</h2><div class="pills"><span>⏱ ${hero.time} min</span><span>${hero.difficulty}</span><span>${CAT_IC[hero.category] || ''} ${hero.category}</span></div></div></div>`;
+  if (fitGoal) { const R = protRecipes(ok).slice(0, 10); h += `<div class="sec"><h3>💪 Objectif ApexFit</h3><a onclick="if(confirm('Ne plus afficher l’objectif ApexFit ?')){localStorage.removeItem('apexfitGoal');fitGoal=null;render()}">Retirer</a></div>
+    <div class="fitgoal"><div><b>${fitGoal.kcal}</b><small>kcal / jour</small></div><div><b>${fitGoal.prot} g</b><small>protéines</small></div><div><b>${fitGoal.carb} g</b><small>glucides</small></div><div><b>${fitGoal.fat} g</b><small>lipides</small></div></div>
+    <p class="fitnote">Visez environ ${Math.round(fitGoal.prot / 4)} g de protéines par repas (4 repas). Recettes les plus riches en protéines faisables chez vous :</p>
+    <div class="rail">${R.map((r, i) => card(r, i)).join('')}</div>`; }
   if (inv.length) {
     const s = ok.map(r => ({ r, p: stockPct(r) })).filter(x => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     if (s.length) h += `<div class="sec"><h3>Avec ce que vous avez</h3><a onclick="Object.assign(F,{stock:true});go('recipes')">Tout voir</a></div><div class="rail">${s.map((x, i) => card(x.r, i, `<div class="match"><i style="width:${x.p}%"></i></div><div class="meta">${x.p} % en stock</div>`)).join('')}</div>`;
@@ -695,6 +701,15 @@ function vHome() {
   h += `<div class="sec"><h3>👌 Facile et rapide</h3><a onclick="Object.assign(F,{time:30,diff:'Facile',cat:''});go('recipes')">Tout voir</a></div><div class="rail">${easy.map((r, i) => card(r, i)).join('')}</div>`;
   return h;
 }
+
+// ---------------------------------------------------------------- LIEN AVEC APEXFIT (objectifs nutrition envoyés par l’appli de sport)
+let fitGoal = load('apexfitGoal', null);
+(function () { const q = new URLSearchParams(location.search).get('apexfit'); if (!q) return; const [kcal, prot, carb, fat, obj] = q.split(',');
+  if (+kcal > 800 && +kcal < 8000) { fitGoal = { kcal: +kcal, prot: +prot || 0, carb: +carb || 0, fat: +fat || 0, obj: decodeURIComponent(obj || ''), date: new Date().toISOString().slice(0, 10) }; localStorage.setItem('apexfitGoal', JSON.stringify(fitGoal)); }
+  try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(() => toast && toast('💪 Objectifs ApexFit reçus : ' + fitGoal.kcal + ' kcal, ' + fitGoal.prot + ' g de protéines'), 600); })();
+const PROT = [[/poulet|dinde|volaille/i, 27], [/boeuf|bœuf|steak|veau|haché/i, 26], [/thon|saumon|cabillaud|colin|poisson|crevette|sardine|maquereau/i, 23], [/porc|jambon|lardon/i, 20], [/œuf|oeuf/i, 13], [/lentille|pois chiche|haricot rouge|haricots/i, 9], [/tofu/i, 12], [/skyr|fromage blanc|yaourt grec/i, 10], [/parmesan|comté|emmental|gruyère|fromage/i, 25], [/quinoa/i, 4]];
+function protScore(r) { return r.ingredients.reduce((a, i) => { const p = PROT.find(([re]) => re.test(i.name)); if (!p) return a; const g = i.unit === 'g' ? +i.qty : /œuf|oeuf/i.test(i.name) ? (+i.qty || 1) * 55 : 100; return a + p[1] * g / 100; }, 0) / (r.servings || 2); }
+function protRecipes(L) { return L.map(r => [protScore(r), r]).filter(x => x[0] >= 15).sort((a, b) => b[0] - a[0]).map(x => x[1]); }
 
 // ---------------------------------------------------------------- RECETTES + FILTRES
 const TIMES = [[0, 'Tous'], [15, '≤ 15 min'], [30, '≤ 30 min'], [45, '≤ 45 min'], [60, '≤ 1 h']];
